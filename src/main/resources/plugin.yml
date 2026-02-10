@@ -1,0 +1,9 @@
+name: PluginBase
+version: 1.0.0-SNAPSHOT
+main: dev.piplabs.PluginBase
+description: An example MultiLib (MultiPaper) plugin. It treats the owning server as the
+api-version: "1.20"
+commands:
+  multipaper:
+    description: tests multipaper functionality
+    usage: /multipaper <Player>

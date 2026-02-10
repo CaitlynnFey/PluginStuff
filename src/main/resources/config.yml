@@ -1,0 +1,7 @@
+use_multipaper: false
+database:
+  url: localhost:1433
+  username: test
+  password: test
+
+debug: false
