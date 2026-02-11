@@ -36,7 +36,7 @@ public class PluginBase extends JavaPlugin  {
         saveDefaultConfig();
         getLogger().info(Color.GREEN + "Server: " + MultiLib.getLocalServerName());
 
-        if(getConfig().getBoolean("use_multipaper")) {
+        if(getConfig().getBoolean("use_example")) {
             try {
                 DriverManager.registerDriver(new Driver());
                 storageHandler = new DatabaseHandler(getLogger(),
