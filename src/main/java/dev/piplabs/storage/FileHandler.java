@@ -26,8 +26,10 @@ public class FileHandler implements StorageHandler {
         storage = new File(plugin.getDataFolder(), "storage.json");
         try {
             //noinspection ResultOfMethodCallIgnored
-            storage.createNewFile(); // creates file if and only if it doesn't exist. exactly what we want!
-        } catch (IOException e) {
+            if(storage.createNewFile())  // creates file if and only if it doesn't exist. exactly what we want!
+                saveData(new JSONArray()); // :+1:
+
+            } catch (IOException e) {
             logException(e, "initialisation");
             logger.severe("Unable to initialise local storage. Plugin will be disabled.");
             plugin.failGracefully();
