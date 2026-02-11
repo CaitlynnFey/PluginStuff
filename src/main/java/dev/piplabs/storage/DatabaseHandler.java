@@ -1,12 +1,13 @@
 package dev.piplabs.storage;
 
 import dev.piplabs.PluginBase;
+import org.postgresql.Driver;
 
 import java.sql.*;
 import java.util.logging.Logger;
 import java.util.stream.Collectors;
 
-public class DatabaseHandler implements StorageHandler{
+public class DatabaseHandler implements StorageHandler {
     private final Connection con;
 
     // A callable procedure stored in the database would be faster. Eh. Do that if necessary.
@@ -16,17 +17,39 @@ public class DatabaseHandler implements StorageHandler{
 
     Logger logger;
 
-    public DatabaseHandler(Logger logger, String url, String username, String pass) throws SQLException {
-        this.logger = logger;
+    public DatabaseHandler(PluginBase plugin, String url, String username, String pass) {
+        this.logger = plugin.getLogger();
 
-        con = DriverManager.getConnection(url, username, pass);
+        // hacky workaround. The way to do this is probably something else. I'm not actually sure which
+        // I'd rather do this than make the statements not final.
+        Connection con = null;
+        PreparedStatement flushPlayer = null;
+        PreparedStatement getPlayer = null;
+        PreparedStatement createPlayer = null;
 
-        // We know any player must have a record already, therefore we can just UPDATE
-        flushPlayer = con.prepareStatement("UPDATE users SET value=? WHERE uuid=?");
-        getPlayer = con.prepareStatement("SELECT value FROM users WHERE uuid=?");
-        createPlayer = con.prepareStatement("INSERT INTO users VALUES (?, 1)");
+        try {
+            DriverManager.registerDriver(new Driver());
+
+            con = DriverManager.getConnection(url, username, pass);
+
+            // We know any player must have a record already, therefore we can just UPDATE
+            flushPlayer = con.prepareStatement("UPDATE users SET value=? WHERE uuid=?");
+            getPlayer = con.prepareStatement("SELECT value FROM users WHERE uuid=?");
+            createPlayer = con.prepareStatement("INSERT INTO users VALUES (?, 1)");
+        } catch (SQLException e) {
+            logException(e, "initialising connection");
+            logger.severe("Switching to alternative storage.");
+        }
+
+        this.con = con;
+        this.flushPlayer = flushPlayer;
+        this.getPlayer = getPlayer;
+        this.createPlayer = createPlayer;
     }
 
+    public boolean isValid() {
+        return con != null;
+    }
     public void flushAndPop(String uuid) {
         try {
             // One indexed fml
@@ -34,10 +57,8 @@ public class DatabaseHandler implements StorageHandler{
             flushPlayer.setString(2, uuid);
             flushPlayer.execute();
         } catch (SQLException e) {
-            logger.severe("SQL Exception in flushing user " + uuid + ": Error code" + e.getErrorCode());
-            logger.severe(e.getMessage());
-            logger.severe("SQL State: " + e.getSQLState());
-            logger.severe("Lost value: " + PluginBase.counter.get(uuid));
+            logException(e, "flushing user " + uuid);
+            logger.info("Lost value: " + PluginBase.counter.get(uuid));
         }
         PluginBase.counter.remove(uuid);
     }
@@ -50,20 +71,16 @@ public class DatabaseHandler implements StorageHandler{
                 flushPlayer.setString(2, key);
                 flushPlayer.addBatch();
             } catch (SQLException e) {
-                logger.severe("SQL Exception in preparing flushing user " + key + ": Error code" + e.getErrorCode());
-                logger.severe(e.getMessage());
-                logger.severe("SQL State: " + e.getSQLState());
-                logger.severe("Lost value: " + value);
+                logException(e, "preparing to flush user " + key);
+                logger.info("Lost value: " + value);
             }
         });
         try {
             flushPlayer.executeBatch(); // I am skipping some error handling here. It's fine, I know what I'd do in prod.
         } catch (SQLException e) {
-            logger.severe("SQL Exception in finalising flushing users: Error code" + e.getErrorCode());
-            logger.severe(e.getMessage());
-            logger.severe("SQL State: " + e.getSQLState());
-            logger.severe("Printing full array to log: ");
-            logger.severe(PluginBase.counter.entrySet().stream().map((entry) ->
+            logException(e, "finalising flush");
+            logger.info("Printing full array to log: ");
+            logger.info(PluginBase.counter.entrySet().stream().map((entry) ->
                      "(" + entry.getKey() + "," + entry.getValue() + "),"
             ).collect(Collectors.joining()));
 
@@ -85,9 +102,7 @@ public class DatabaseHandler implements StorageHandler{
             create(uuid);
             return 1;
         } catch (SQLException e) {
-            logger.severe("SQL Exception in getting user " + uuid + ": Error code" + e.getErrorCode());
-            logger.severe(e.getMessage());
-            logger.severe("SQL State: " + e.getSQLState());
+            logException(e, "fetching user " + uuid);
             return 1; // You don't exist :+1:. There is a better way here that won't erase a player's count (kicking
             // them?), however I  am too lazy for this example :)
         }
@@ -98,9 +113,7 @@ public class DatabaseHandler implements StorageHandler{
             createPlayer.setString(1, uuid);
             createPlayer.execute();
         } catch (SQLException e) {
-            logger.severe("SQL Exception in creating user " + uuid + ": Error code" + e.getErrorCode());
-            logger.severe(e.getMessage());
-            logger.severe("SQL State: " + e.getSQLState());
+            logException(e, "creating user " + uuid);
         }
     }
 
@@ -112,9 +125,11 @@ public class DatabaseHandler implements StorageHandler{
             createPlayer.close();
             con.close();
         } catch (SQLException e) {
-            logger.severe("SQL Exception in cleaning up: Error code" + e.getErrorCode());
-            logger.severe(e.getMessage());
-            logger.severe("SQL State: " + e.getSQLState());
+            logException(e, "cleanup");
         }
+    }
+
+    private void logException(SQLException e, String context) {
+        logger.severe("SQL Exception in " + context + ". " + e.getMessage() + " (" + e.getErrorCode() + ", " + e.getSQLState() + "). ");
     }
 }

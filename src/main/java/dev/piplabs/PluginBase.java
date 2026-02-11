@@ -5,12 +5,8 @@ import dev.piplabs.storage.DatabaseHandler;
 import dev.piplabs.storage.StorageHandler;
 import org.bukkit.Color;
 import org.bukkit.plugin.java.JavaPlugin;
-import org.postgresql.Driver;
 
-import java.sql.DriverManager;
-import java.sql.SQLException;
 import java.util.HashMap;
-import java.util.logging.Logger;
 
 public class PluginBase extends JavaPlugin  {
     // Example data storage with a notification based MultiLib storage
@@ -36,23 +32,17 @@ public class PluginBase extends JavaPlugin  {
         saveDefaultConfig();
         getLogger().info(Color.GREEN + "Server: " + MultiLib.getLocalServerName());
 
-        if(getConfig().getBoolean("use_example")) {
-            try {
-                DriverManager.registerDriver(new Driver());
-                storageHandler = new DatabaseHandler(getLogger(),
-                        getConfig().getString("database.url"),
-                        getConfig().getString("database.username"),
-                        getConfig().getString("database.password"));
-            } catch (SQLException e) {
-                getLogger().info(getConfig().getString("database.url"));
-                getLogger().severe("SQL Exception in initialising database: Error code" + e.getErrorCode());
-                getLogger().severe(e.getMessage());
-                getLogger().severe("SQL State: " + e.getSQLState());
-                getLogger().severe("Disabling the plugin.");
-                setEnabled(false);
-            }
-        } else {
-            storageHandler = null; //TODO implement a local storage handler
+        if(getConfig().getBoolean("use_external")) {
+            storageHandler = new DatabaseHandler(this,
+                    getConfig().getString("database.url"),
+                    getConfig().getString("database.username"),
+                    getConfig().getString("database.password"));
+            if(!((DatabaseHandler) storageHandler).isValid())
+                storageHandler = null; // fallback to local storage
+
+        }
+        if(storageHandler == null) { // if not previously set or unset -> if not external or error in db
+            //TODO
         }
 
         getServer().getPluginManager().registerEvents(new EventListener(storageHandler), this);
