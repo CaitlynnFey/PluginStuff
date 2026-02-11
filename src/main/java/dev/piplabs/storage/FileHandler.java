@@ -25,7 +25,6 @@ public class FileHandler implements StorageHandler {
 
         storage = new File(plugin.getDataFolder(), "storage.json");
         try {
-            //noinspection ResultOfMethodCallIgnored
             if(storage.createNewFile())  // creates file if and only if it doesn't exist. exactly what we want!
                 saveData(new JSONArray()); // :+1:
 
